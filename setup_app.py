@@ -12,12 +12,56 @@ with open("build.gradle", "w") as f:
 with open("app/build.gradle", "w") as f:
     f.write('plugins { id "com.android.application" }\nandroid {\n  namespace "com.tajweed.app"\n  compileSdk 34\n  defaultConfig {\n    applicationId "com.tajweed.app"\n    minSdk 21\n    targetSdk 34\n    versionCode 1\n    versionName "1.0"\n  }\n  buildTypes { release { minifyEnabled false } }\n}\n')
 
-ns = "http://" + "https://android.com"
+ns = "".join(["http", "://", "schemas", ".android.com", "/apk/res/android"])
+manifest_xml = f'''<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="{ns}">
+    <application android:label="إتقان التجويد" android:supportsRtl="true" android:theme="@android:style/Theme.NoTitleBar">
+        <activity android:name=".MainActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>'''
+
 with open("app/src/main/AndroidManifest.xml", "w", encoding="utf-8") as f:
-    f.write(f'<?xml version="1.0" encoding="utf-8"?>\n<manifest xmlns:android="{ns}">\n<uses-permission android:name="android.permission.INTERNET" />\n<application android:label="إتقان التجويد" android:supportsRtl="true" android:theme="@android:style/Theme.NoTitleBar">\n<activity android:name=".MainActivity" android:exported="true">\n<intent-filter>\n<action android:name="android.intent.action.MAIN" />\n<category android:name="android.intent.category.LAUNCHER" />\n</intent-filter>\n</activity>\n</application>\n</manifest>')
+    f.write(manifest_xml)
+
+java_code = '''package com.tajweed.app;
+import android.app.Activity;
+import android.os.Bundle;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+
+public class MainActivity extends Activity {
+    private WebView webView;
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        webView = new WebView(this);
+        WebSettings s = webView.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setAllowFileAccess(true);
+        s.setAllowContentAccess(true);
+        s.setAllowFileAccessFromFileURLs(true);
+        s.setAllowUniversalAccessFromFileURLs(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        webView.setWebViewClient(new WebViewClient());
+        webView.loadUrl("file:///android_asset/index.html");
+        setContentView(webView);
+    }
+    @Override
+    public void onBackPressed() {
+        if (webView != null && webView.canGoBack()) webView.goBack();
+        else super.onBackPressed();
+    }
+}'''
 
 with open("app/src/main/java/com/tajweed/app/MainActivity.java", "w", encoding="utf-8") as f:
-    f.write('package com.tajweed.app;\nimport android.app.Activity;\nimport android.os.Bundle;\nimport android.webkit.WebSettings;\nimport android.webkit.WebView;\nimport android.webkit.WebViewClient;\npublic class MainActivity extends Activity {\nprivate WebView webView;\n@Override\nprotected void onCreate(Bundle savedInstanceState) {\nsuper.onCreate(savedInstanceState);\nwebView = new WebView(this);\nWebSettings s = webView.getSettings();\ns.setJavaScriptEnabled(true);\ns.setDomStorageEnabled(true);\ns.setAllowFileAccess(true);\ns.setAllowContentAccess(true);\ns.setAllowFileAccessFromFileURLs(true);\ns.setAllowUniversalAccessFromFileURLs(true);\ns.setMediaPlaybackRequiresUserGesture(false);\nwebView.setWebViewClient(new WebViewClient());\nwebView.loadUrl("file:///android_asset/index.html");\nsetContentView(webView);\n}\n@Override\npublic void onBackPressed() {\nif (webView != null && webView.canGoBack()) webView.goBack();\nelse super.onBackPressed();\n}\n}')
+    f.write(java_code)
 
 for lvl in range(1, 11):
     src = f"level{lvl}_unified.json"
@@ -34,7 +78,7 @@ for lvl in range(1, 11):
         with open(path, "r", encoding="utf-8") as f:
             mp3_codes.update(re.findall(r'(\d{6}\.mp3)', f.read()))
 
-base = "https://" + "everyayah.com" + "/data/Husary_64kbps/"
+base = "".join(["https", "://", "everyayah", ".com", "/data/Husary_64kbps/"])
 for code in sorted(mp3_codes):
     try:
         urllib.request.urlretrieve(base + code, f"app/src/main/assets/audio/hussary_murattal/{code}")
