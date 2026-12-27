@@ -10,7 +10,6 @@ jobs:
         with:
           java-version: '17'
           distribution: 'temurin'
-      - uses: android-actions/setup-android@v3
       - name: Run Setup Script
         run: python3 setup_app.py
       - name: Build Debug APK
