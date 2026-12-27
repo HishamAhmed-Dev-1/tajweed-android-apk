@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>إتقان التجويد — المستويات (1–10)</title>
+  <style>
+    body { font-family: Tahoma, Arial, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 16px; line-height: 1.7; }
+    .card { background: #1e293b; border-radius: 14px; padding: 16px; margin-bottom: 14px; box-shadow: 0 4px 12px rgba(0,0,0,0.3); }
+    h1, h2 { margin: 0 0 10px 0; color: #38bdf8; }
+    button { background: #0284c7; color: #fff; border: none; border-radius: 10px; padding: 10px 14px; margin: 4px; font-size: 15px; cursor: pointer; }
+    button:hover { background: #0369a1; }
+    .option-btn { display: block; width: 100%; text-align: right; background: #334155; margin: 8px 0; padding: 12px; }
+    .correct { background: #16a34a !important; }
+    .wrong { background: #dc2626 !important; }
+    .muted { color: #cbd5e1; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>تطبيق إتقان التجويد</h1>
+    <div class="muted">رواية حفص عن عاصم — تلاوة الشيخ محمود خليل الحصري (مرتل)</div>
+    <div id="levels-bar" style="margin-top:12px;"></div>
+  </div>
+  <div class="card" id="quiz-box" style="display:none;">
+    <h2 id="q-title"></h2>
+    <div id="q-meta" class="muted"></div>
+    <p id="q-prompt" style="font-size:18px; font-weight:bold;"></p>
+    <button id="play-audio-btn">تشغيل الشاهد الصوتي</button>
+    <div id="options-box"></div>
+    <p id="q-feedback" class="muted"></p>
+    <button id="next-btn" style="display:none;">السؤال التالي</button>
+  </div>
+  <script>
+    const levels =;
+    let currentData = null, currentIdx = 0, currentAudio = null;
+    const bar = document.getElementById('levels-bar');
+    levels.forEach(lvl => {
+      const b = document.createElement('button');
+      b.textContent = 'المستوى ' + lvl;
+      b.onclick = () => loadLevel(lvl);
+      bar.appendChild(b);
+    });
+    async function loadLevel(lvl) {
+      try {
+        const res = await fetch(`level${lvl}_unified.json`);
+        currentData = await res.json();
+        currentIdx = 0;
+        document.getElementById('quiz-box').style.display = 'block';
+        renderQuestion();
+      } catch (e) { alert('تعذر تحميل ملف المستوى ' + lvl); }
+    }
+    function speakFallback(text) {
+      if ('speechSynthesis' in window) {
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = 'ar-SA'; u.rate = 0.9;
+        window.speechSynthesis.cancel();
+        window.speechSynthesis.speak(u);
+      }
+    }
+    function renderQuestion() {
+      const q = currentData.questions[currentIdx];
+      document.getElementById('q-title').textContent = `${currentData.title} — (${currentIdx + 1} / ${currentData.questions.length})`;
+      document.getElementById('q-meta').textContent = `السورة: ${q.surah} | الآية: ${q.ayah} | الحكم: ${q.rule}`;
+      document.getElementById('q-prompt').textContent = q.prompt;
+      document.getElementById('q-feedback').textContent = '';
+      document.getElementById('next-btn').style.display = 'none';
+      document.getElementById('play-audio-btn').onclick = () => {
+        if (currentAudio) { currentAudio.pause(); currentAudio.currentTime = 0; }
+        currentAudio = new Audio(q.audioUri);
+        currentAudio.play().catch(() => speakFallback(q.prompt));
+      };
+      const optBox = document.getElementById('options-box');
+      optBox.innerHTML = '';
+      q.options.forEach((opt, i) => {
+        const btn = document.createElement('button');
+        btn.className = 'option-btn'; btn.textContent = opt;
+        btn.onclick = () => {
+          document.querySelectorAll('.option-btn').forEach(x => x.disabled = true);
+          if (i === q.correctIndex) {
+            btn.classList.add('correct');
+            document.getElementById('q-feedback').textContent = 'إجابة صحيحة: ' + q.explanation;
+          } else {
+            btn.classList.add('wrong');
+            document.getElementById('q-feedback').textContent = 'الشرح: ' + q.explanation;
+          }
+          document.getElementById('next-btn').style.display = 'inline-block';
+        };
+        optBox.appendChild(btn);
+      });
+    }
+    document.getElementById('next-btn').onclick = () => {
+      if (currentData && currentIdx + 1 < currentData.questions.length) {
+        currentIdx++; renderQuestion();
+      } else {
+        document.getElementById('q-feedback').textContent = 'تم إتمام جميع أسئلة هذا المستوى بنجاح.';
+        document.getElementById('next-btn').style.display = 'none';
+      }
+    };
+  </script>
+</body>
+</html>
