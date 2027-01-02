@@ -2,6 +2,8 @@ import json
 from pathlib import Path
 from urllib.request import urlopen
 
+from audio_validation import is_mp3_audio
+
 
 ROOT = Path(__file__).resolve().parent
 APP_DIR = ROOT / "app"
@@ -132,12 +134,13 @@ audio_dir.mkdir(parents=True, exist_ok=True)
 audio_base_url = "https://everyayah.com/data/Husary_64kbps/"
 for audio_code in sorted(audio_codes):
     audio_file = audio_dir / audio_code
-    if audio_file.is_file() and audio_file.stat().st_size:
-        continue
+    if audio_file.is_file():
+        if is_mp3_audio(audio_file.read_bytes()):
+            continue
     with urlopen(audio_base_url + audio_code, timeout=30) as response:
         audio = response.read()
-    if not audio:
-        raise RuntimeError(f"Downloaded audio file is empty: {audio_code}")
+    if not is_mp3_audio(audio):
+        raise RuntimeError(f"Downloaded audio file is not a valid MP3: {audio_code}")
     temporary_file = audio_file.with_suffix(".mp3.tmp")
     temporary_file.write_bytes(audio)
     temporary_file.replace(audio_file)
