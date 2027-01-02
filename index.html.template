@@ -32,7 +32,7 @@
     <button id="next-btn" style="display:none;">السؤال التالي</button>
   </div>
   <script>
-    const levels =;
+    const levels = __LEVELS__;
     let currentData = null, currentIdx = 0, currentAudio = null;
     const bar = document.getElementById('levels-bar');
     levels.forEach(lvl => {

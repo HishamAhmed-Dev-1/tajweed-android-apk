@@ -1,0 +1,15 @@
+.gradle/
+build/
+/build.gradle
+/settings.gradle
+app/build/
+app/src/main/AndroidManifest.xml
+app/src/main/java/com/tajweed/app/MainActivity.java
+app/src/main/assets/index.html
+app/src/main/assets/level*_unified.json
+app/src/main/assets/audio/
+app/build.gradle
+gradlew
+gradlew.bat
+gradle/
+__pycache__/

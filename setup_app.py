@@ -1,20 +1,50 @@
-import os, re, urllib.request
+import json
+from pathlib import Path
+from urllib.request import urlopen
 
-os.makedirs("app/src/main/java/com/tajweed/app", exist_ok=True)
-os.makedirs("app/src/main/assets/audio/hussary_murattal", exist_ok=True)
 
-with open("settings.gradle", "w") as f:
-    f.write('rootProject.name = "TajweedApp"\ninclude ":app"\n')
+ROOT = Path(__file__).resolve().parent
+APP_DIR = ROOT / "app"
+MAIN_DIR = APP_DIR / "src" / "main"
+ASSETS_DIR = MAIN_DIR / "assets"
+ANDROID_PACKAGE_DIR = MAIN_DIR / "java" / "com" / "tajweed" / "app"
 
-with open("build.gradle", "w") as f:
-    f.write('buildscript {\n  repositories { google(); mavenCentral() }\n  dependencies { classpath "com.android.tools.build:gradle:8.2.2" }\n}\nallprojects { repositories { google(); mavenCentral() } }\n')
 
-with open("app/build.gradle", "w") as f:
-    f.write('plugins { id "com.android.application" }\nandroid {\n  namespace "com.tajweed.app"\n  compileSdk 34\n  defaultConfig {\n    applicationId "com.tajweed.app"\n    minSdk 21\n    targetSdk 34\n    versionCode 1\n    versionName "1.0"\n  }\n  buildTypes { release { minifyEnabled false } }\n}\n')
+def write_file(path, content):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8")
 
-ns = "".join(["http", "://", "schemas", ".android.com", "/apk/res/android"])
-manifest_xml = f'''<?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="{ns}">
+
+write_file(ROOT / "settings.gradle", 'rootProject.name = "TajweedApp"\ninclude ":app"\n')
+write_file(
+    ROOT / "build.gradle",
+    """buildscript {
+  repositories { google(); mavenCentral() }
+  dependencies { classpath "com.android.tools.build:gradle:8.2.2" }
+}
+allprojects { repositories { google(); mavenCentral() } }
+""",
+)
+write_file(
+    APP_DIR / "build.gradle",
+    """plugins { id "com.android.application" }
+android {
+  namespace "com.tajweed.app"
+  compileSdk 34
+  defaultConfig {
+    applicationId "com.tajweed.app"
+    minSdk 21
+    targetSdk 34
+    versionCode 1
+    versionName "1.0"
+  }
+  buildTypes { release { minifyEnabled false } }
+}
+""",
+)
+
+manifest_xml = """<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application android:label="إتقان التجويد" android:supportsRtl="true" android:theme="@android:style/Theme.NoTitleBar">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
@@ -23,12 +53,11 @@ manifest_xml = f'''<?xml version="1.0" encoding="utf-8"?>
             </intent-filter>
         </activity>
     </application>
-</manifest>'''
+</manifest>
+"""
+write_file(MAIN_DIR / "AndroidManifest.xml", manifest_xml)
 
-with open("app/src/main/AndroidManifest.xml", "w", encoding="utf-8") as f:
-    f.write(manifest_xml)
-
-java_code = '''package com.tajweed.app;
+java_code = """package com.tajweed.app;
 import android.app.Activity;
 import android.os.Bundle;
 import android.webkit.WebSettings;
@@ -41,14 +70,14 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         webView = new WebView(this);
-        WebSettings s = webView.getSettings();
-        s.setJavaScriptEnabled(true);
-        s.setDomStorageEnabled(true);
-        s.setAllowFileAccess(true);
-        s.setAllowContentAccess(true);
-        s.setAllowFileAccessFromFileURLs(true);
-        s.setAllowUniversalAccessFromFileURLs(true);
-        s.setMediaPlaybackRequiresUserGesture(false);
+        WebSettings settings = webView.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setAllowFileAccess(true);
+        settings.setAllowContentAccess(false);
+        settings.setAllowFileAccessFromFileURLs(true);
+        settings.setAllowUniversalAccessFromFileURLs(false);
+        settings.setMediaPlaybackRequiresUserGesture(false);
         webView.setWebViewClient(new WebViewClient());
         webView.loadUrl("file:///android_asset/index.html");
         setContentView(webView);
@@ -58,29 +87,57 @@ public class MainActivity extends Activity {
         if (webView != null && webView.canGoBack()) webView.goBack();
         else super.onBackPressed();
     }
-}'''
+}"""
+write_file(ANDROID_PACKAGE_DIR / "MainActivity.java", java_code)
 
-with open("app/src/main/java/com/tajweed/app/MainActivity.java", "w", encoding="utf-8") as f:
-    f.write(java_code)
+levels = []
+audio_codes = set()
+for level in range(1, 11):
+    source = ROOT / f"level{level}_unified.json"
+    if not source.is_file():
+        continue
 
-for lvl in range(1, 11):
-    src = f"level{lvl}_unified.json"
-    if os.path.exists(src):
-        with open(src, "r", encoding="utf-8") as f:
-            c = f.read()
-        with open(f"app/src/main/assets/{src}", "w", encoding="utf-8") as f:
-            f.write(c)
+    data = json.loads(source.read_text(encoding="utf-8"))
+    questions = data.get("questions")
+    if data.get("level") != level or not isinstance(questions, list) or not questions:
+        raise ValueError(f"Invalid quiz data in {source.name}")
+    if data.get("totalQuestions") != len(questions):
+        raise ValueError(f"Question count mismatch in {source.name}")
+    for question in questions:
+        options = question.get("options") if isinstance(question, dict) else None
+        correct_index = question.get("correctIndex") if isinstance(question, dict) else None
+        audio_code = question.get("audioCode") if isinstance(question, dict) else None
+        if not isinstance(options, list) or not isinstance(correct_index, int):
+            raise ValueError(f"Invalid question in {source.name}")
+        if not 0 <= correct_index < len(options):
+            raise ValueError(f"Invalid answer index in {source.name}")
+        if not isinstance(audio_code, str) or not audio_code.endswith(".mp3") or not audio_code[:6].isdigit():
+            raise ValueError(f"Invalid audio code in {source.name}")
+        audio_codes.add(audio_code)
 
-mp3_codes = set()
-for lvl in range(1, 11):
-    path = f"app/src/main/assets/level{lvl}_unified.json"
-    if os.path.exists(path):
-        with open(path, "r", encoding="utf-8") as f:
-            mp3_codes.update(re.findall(r'(\d{6}\.mp3)', f.read()))
+    write_file(ASSETS_DIR / source.name, source.read_text(encoding="utf-8"))
+    levels.append(level)
 
-base = "".join(["https", "://", "everyayah", ".com", "/data/Husary_64kbps/"])
-for code in sorted(mp3_codes):
-    try:
-        urllib.request.urlretrieve(base + code, f"app/src/main/assets/audio/hussary_murattal/{code}")
-    except Exception as e:
-        print("Failed:", code)
+if not levels:
+    raise FileNotFoundError("No level*_unified.json quiz data was found")
+
+template = ROOT / "index.html.template"
+html = template.read_text(encoding="utf-8")
+if html.count("__LEVELS__") != 1:
+    raise ValueError("The HTML template must contain exactly one __LEVELS__ placeholder")
+write_file(ASSETS_DIR / "index.html", html.replace("__LEVELS__", json.dumps(levels)))
+
+audio_dir = ASSETS_DIR / "audio" / "hussary_murattal"
+audio_dir.mkdir(parents=True, exist_ok=True)
+audio_base_url = "https://everyayah.com/data/Husary_64kbps/"
+for audio_code in sorted(audio_codes):
+    audio_file = audio_dir / audio_code
+    if audio_file.is_file() and audio_file.stat().st_size:
+        continue
+    with urlopen(audio_base_url + audio_code, timeout=30) as response:
+        audio = response.read()
+    if not audio:
+        raise RuntimeError(f"Downloaded audio file is empty: {audio_code}")
+    temporary_file = audio_file.with_suffix(".mp3.tmp")
+    temporary_file.write_bytes(audio)
+    temporary_file.replace(audio_file)
