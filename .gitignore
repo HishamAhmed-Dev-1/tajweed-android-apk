@@ -1,0 +1,9 @@
+.gradle/
+/build.gradle
+/settings.gradle
+/app/build.gradle
+/app/build/
+/app/src/main/AndroidManifest.xml
+/app/src/main/java/com/tajweed/app/MainActivity.java
+/app/src/main/res/drawable/ic_launcher.xml
+/app/src/main/assets/level*_unified.json
