@@ -1,26 +1,95 @@
-name: Build Tajweed APK
+name: Build Tajweed Android app
+
 on:
   push:
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
         with:
-          java-version: '17'
-          distribution: 'temurin'
-      - name: Prepare App and Audio
-        run: python3 setup_app.py
-      - name: Build APK
+          java-version: "17"
+          distribution: temurin
+
+      - name: Install Android 16 SDK
+        shell: bash
         run: |
-          gradle wrapper --gradle-version 8.5
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager -print | sort -V | tail -n 1)"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "Android SDK command-line tools are missing from $SDK_ROOT." >&2
+            exit 1
+          fi
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses
+          set -o pipefail
+          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Prepare app
+        run: python3 setup_app.py
+
+      - name: Configure upload signing key
+        id: upload-key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.APP_UPLOAD_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.APP_UPLOAD_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.APP_UPLOAD_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.APP_UPLOAD_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          present=0
+          for value in "$KEYSTORE_BASE64" "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD"; do
+            if [ -n "$value" ]; then present=$((present + 1)); fi
+          done
+          if [ "$present" -eq 0 ]; then
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          elif [ "$present" -ne 4 ]; then
+            echo "Configure all four APP_UPLOAD_* signing secrets, or none." >&2
+            exit 1
+          else
+            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/tajweed-upload-key.jks"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Generate Gradle wrapper
+        run: |
+          gradle wrapper --gradle-version 8.11.1 --distribution-type bin
           chmod +x gradlew
-          ./gradlew assembleDebug
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+
+      - name: Verify and build APK and Play bundle
+        env:
+          APP_UPLOAD_KEYSTORE_FILE: ${{ runner.temp }}/tajweed-upload-key.jks
+          APP_UPLOAD_KEY_ALIAS: ${{ secrets.APP_UPLOAD_KEY_ALIAS }}
+          APP_UPLOAD_STORE_PASSWORD: ${{ secrets.APP_UPLOAD_STORE_PASSWORD }}
+          APP_UPLOAD_KEY_PASSWORD: ${{ secrets.APP_UPLOAD_KEY_PASSWORD }}
+        run: ./gradlew --no-daemon lintDebug testDebugUnitTest assembleDebug bundleRelease
+
+      - name: Explain bundle signing status
+        env:
+          SIGNED: ${{ steps.upload-key.outputs.signed }}
+        run: |
+          if [ "$SIGNED" = "true" ]; then
+            echo "The AAB was signed with the configured upload key and is ready for manual Play Console upload." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "The AAB is unsigned because no upload key was configured. It is for build verification only and cannot be uploaded to Google Play. The debug APK can be installed for testing." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/upload-artifact@v4
         with:
-          name: Tajweed-App-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: Tajweed-App-Android
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 30
